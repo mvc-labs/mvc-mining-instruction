@@ -9,7 +9,15 @@
  * Halving Period : 147,000 blocks(about 1000 days)
  * Mining Algorithm : SHA-256
  * Decimals : 8
- 
+
+# Mandatory upgrade: MVC node v0.3.0 before block 203,000
+
+A new transaction version rule activates on mainnet at block **203,000**. Every
+mining node must run **v0.3.0** before that block; older nodes cannot be used for
+mining after it. Upgrade steps are in [2.1 Node upgrade](#21-node-upgrade) below,
+and the full release notes are on the
+[v0.3.0 release page](https://github.com/mvc-labs/microvisionchain/releases/tag/v0.3.0).
+
 # 1. Mining without running a node
 
 You can use mvcpool.com to mine mvc directly without running a node.
@@ -80,41 +88,57 @@ If the block is found, you can see your reward in the payout page: https://mvcpo
 
 # 2. Mining on your own node
 ## Operating System Environment
-    Ubuntu 20.04 LTS
+    Ubuntu 20.04, 22.04 or 24.04 LTS (x86-64)
     Default ports: 9882  9883
 It is highly recommended that you use the default ports and make sure that the ports is accessible!
 
 ## 2.1 Node upgrade
-If you have deployed an earlier version of the node, you can upgrade as follows.
+If you run an earlier version of the node, upgrade it to v0.3.0 as follows. The
+existing data directory is used as is: no reindex and no resync.
 
-* Stop the node :
+* Download and verify v0.3.0:
+```
+wget https://github.com/mvc-labs/microvisionchain/releases/download/v0.3.0/microvisionchain-0.3.0-x86_64-linux.tar.gz
+wget https://github.com/mvc-labs/microvisionchain/releases/download/v0.3.0/microvisionchain-0.3.0-x86_64-linux.tar.gz.sha256
+sha256sum -c microvisionchain-0.3.0-x86_64-linux.tar.gz.sha256
+```
 
+* Stop the node and wait until the `mvcd` process has exited (`mvcd.log` ends with `Shutdown: done`). Never stop it with `kill -9`.
 ```
 mvc-cli stop
 ```
-* Bakup old version of the binary file
 
-
-* Remove  old version of the binary file
+* Back up the old binaries
 ```
 cd /home/$USER/mvc
-
-rm -rf bin
-
-```
-* Get the latest version of the binary file
-
-    [v0.2.0.0](https://github.com/mvc-labs/mvc-mining-instruction/releases/download/v0.2.0.0/mvc.tar.gz)
-
-* Unzip the node binary to user's directory
-```
-tar zxvf mvc.tar.gz -C /home/$USER/mvc
+mv bin bin-backup
 ```
 
-* Restart the node
+* Unpack v0.3.0 into the same directory
 ```
-/home/$USER/mvc/bin/mvcd -conf=/home/$USER/mvc/mvc.conf -data_dir=/home/$USER/node_data_dir
+tar zxvf microvisionchain-0.3.0-x86_64-linux.tar.gz -C /home/$USER/mvc
 ```
+
+* Check `mvc.conf` before starting:
+  * remove `reindex=1` and `reindex-chainstate=1` if present (older install scripts added them; they make the node rebuild its index on every start);
+  * the chain parameters are built in, so remove `chaininitparam`, `firstBlockReward`, `initialReward`, `subsidyHalvingInterval`, `firstBlockGenesisLockScript` and `genesisLockHeight`. If you keep them they must match the network exactly (`subsidyHalvingInterval=147000`), otherwise the node does not start;
+  * do not set `stricttxversionheight`;
+  * keep your current `txindex` setting: changing it requires a full reindex;
+  * keep RPC on localhost (`rpcbind=127.0.0.1`, `rpcallowip=127.0.0.1`).
+
+* Start the node with exactly the same command line you used before, so that it opens the same data directory. Earlier versions of this guide used `-data_dir=`, which the node ignores; such nodes keep their data in the default directory `~/.mvc`. If that is your case, keep the old command unchanged and do not add a new `-datadir`, otherwise the node starts syncing from scratch.
+```
+/home/$USER/mvc/bin/mvcd -conf=/home/$USER/mvc/mvc.conf <your previous options>
+```
+
+* Check the upgrade
+```
+mvc-cli getnetworkinfo | grep subversion
+mvc-cli getblockchaininfo | grep -E '"(blocks|headers|stricttxversionheight)"'
+```
+You should see `/MicroVisionChain:0.3.0/` and `"stricttxversionheight": 203000`. Start mining once `blocks` equals `headers`; until then the node does not hand out mining work.
+
+Until block 203,000 you can go back to the backed-up binaries in `bin-backup` with the same data directory.
 
 
 ## 2.2 Automatic deployment
@@ -134,6 +158,8 @@ if it doesn't work, please try manual deployment.
 
 ## 2.3 Manual deployment
 ### STEP 1：Install dependencies 
+Only needed for v0.2.0.0 and earlier. The v0.3.0 binaries are self-contained; skip this step for v0.3.0.
+
 ```
 sudo apt-get install build-essential libtool autotools-dev automake pkg-config libssl-dev libevent-dev bsdmainutils
 ```
@@ -158,10 +184,12 @@ sudo apt-get install libczmq-dev
 
 `latest version`:    
 
+[v0.3.0](https://github.com/mvc-labs/microvisionchain/releases/download/v0.3.0/microvisionchain-0.3.0-x86_64-linux.tar.gz) ([sha256](https://github.com/mvc-labs/microvisionchain/releases/download/v0.3.0/microvisionchain-0.3.0-x86_64-linux.tar.gz.sha256))
+
+
+`earlier version` (cannot be used for mining after block 203,000):   
+
 [v0.2.0.0](https://github.com/mvc-labs/mvc-mining-instruction/releases/download/v0.2.0.0/mvc.tar.gz)
-
-
-`earlier version`:   
 
 [v0.1.4.0](https://github.com/mvc-labs/mvc-mining-instruction/releases/download/v0.1.4.0/mvc.tar.gz)
 
@@ -182,7 +210,9 @@ sudo apt-get install libczmq-dev
 
 ### configuration file
 
-[mvc.conf](https://github.com/mvc-labs/mvc-mining-instruction/releases/download/v0.2.0.0/mvc.conf)(for v0.2.0.0)
+[mvc.conf](https://github.com/mvc-labs/mvc-mining-instruction/raw/main/mvc.conf)(for v0.3.0)
+
+[mvc.conf](https://github.com/mvc-labs/mvc-mining-instruction/releases/download/v0.2.0.0/mvc.conf)(for v0.2.0.0; its `subsidyHalvingInterval=131250` is wrong, the network value is 147000)
 
 [mvc.conf](https://github.com/mvc-labs/mvc-mining-instruction/releases/download/v0.1.4.0/mvc.conf)(for v0.1.4.0)
 
@@ -193,7 +223,8 @@ sudo apt-get install libczmq-dev
 ### STEP3: Deploy the node and mining program
 3.1 Unzip the node binary to user's directory
 ```
-tar zxvf mvc.tar.gz -C /home/$USER/mvc
+mkdir -p /home/$USER/mvc
+tar zxvf microvisionchain-0.3.0-x86_64-linux.tar.gz -C /home/$USER/mvc
 ```
 3.2 Unzip the mining program to user's directory
 ```
@@ -218,7 +249,7 @@ rpcpassword= (password for the RPC accessing)
 
 ### STEP 4: Start the node
 ```
-/home/$USER/mvc/bin/mvcd -conf=/home/$USER/mvc/mvc.conf -data_dir=/home/$USER/node_data_dir
+/home/$USER/mvc/bin/mvcd -conf=/home/$USER/mvc/mvc.conf -datadir=/home/$USER/node_data_dir
 ```
 You shall see  "MVC SERVER STARTING".
 

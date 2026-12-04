@@ -8,12 +8,12 @@ NODE_DATA_DIR="node_data_dir"
 NET_CHOOSE=
 INIT_PARAMS=
 VERSION_CHOOSE=
-VERSION_LATEST="v0.2.0.0"
+VERSION_LATEST="v0.3.0"
 TEMP_DIR=
 RPC_USERNAME=""
 RPC_PASSWORD=""
 dependencies_array=("build-essential" "libtool" "autotools-dev" "automake" "pkg-config" "libssl-dev" "libevent-dev" "bsdmainutils" "libboost-system-dev" "libboost-filesystem-dev" "libboost-chrono-dev" "libboost-program-options-dev" "libboost-test-dev" "libboost-thread-dev" "libdb-dev" "libdb++-dev" "libczmq-dev")
-version_history=("v0.2.0.0" "v0.1.4.0" "v0.1.3.1" "v0.1.3.0" "v0.1.2.0")
+version_history=("v0.3.0" "v0.2.0.0" "v0.1.4.0" "v0.1.3.1" "v0.1.3.0" "v0.1.2.0")
 
 ensure() {
     if ! "$@"; then err "command $*" "failed" ; fi
@@ -216,12 +216,44 @@ create_dirs(){
     echo "DOWN!"
 }
 
+# From v0.3.0 the node is published with the microvisionchain releases; the
+# miner program is still the one published with v0.2.0.0 of this repository.
+node_url(){
+    if [ "$VERSION_CHOOSE" == "v0.3.0" ]; then
+        echo "https://github.com/mvc-labs/microvisionchain/releases/download/v0.3.0/microvisionchain-0.3.0-x86_64-linux.tar.gz"
+    else
+        echo "${BINARY_URL}/${VERSION_CHOOSE}/${NODE_FILE}"
+    fi
+}
+
+miner_url(){
+    if [ "$VERSION_CHOOSE" == "v0.3.0" ]; then
+        echo "${BINARY_URL}/v0.2.0.0/${MINER_FILE}"
+    else
+        echo "${BINARY_URL}/${VERSION_CHOOSE}/${MINER_FILE}"
+    fi
+}
+
+verify_node_file(){
+    if [ "$VERSION_CHOOSE" != "v0.3.0" ]; then
+        return
+    fi
+    local expected actual
+    expected=$(wget -qO- "$(node_url).sha256" | awk '{print $1}')
+    actual=$(sha256sum "$WORKINGSPACE_DIR/$TEMP_DIR/$NODE_FILE" | awk '{print $1}')
+    if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+        err "checksum mismatch: " "$NODE_FILE"
+    fi
+    echo "Node file checksum verified!"
+}
+
 download_files(){
-    sudo gum spin --show-output --spinner globe --title "Downloading node file..." --title.foreground 99 -- sh -c "wget -O $WORKINGSPACE_DIR/$TEMP_DIR/$NODE_FILE -q ${BINARY_URL}/${VERSION_CHOOSE}/${NODE_FILE}"
+    sudo gum spin --show-output --spinner globe --title "Downloading node file..." --title.foreground 99 -- sh -c "wget -O $WORKINGSPACE_DIR/$TEMP_DIR/$NODE_FILE -q $(node_url)"
     echo "Node file downloaded!"
+    verify_node_file
     sudo gum spin --spinner globe --title "Extracting node file..." --title.foreground 99 -- sh -c "tar zxvf $WORKINGSPACE_DIR/$TEMP_DIR/$NODE_FILE -C $WORKINGSPACE_DIR"
     echo "Node file extracted!"
-    sudo gum spin --show-output --spinner globe --title "Downloading miner file..." --title.foreground 99 -- sh -c "wget -O $WORKINGSPACE_DIR/$TEMP_DIR/$MINER_FILE  -q ${BINARY_URL}/${VERSION_CHOOSE}/${MINER_FILE}"
+    sudo gum spin --show-output --spinner globe --title "Downloading miner file..." --title.foreground 99 -- sh -c "wget -O $WORKINGSPACE_DIR/$TEMP_DIR/$MINER_FILE  -q $(miner_url)"
     echo "Miner file downloaded!"
     sudo gum spin --spinner globe --title "Extracting miner file..." --title.foreground 99 -- sh -c "tar zxvf $WORKINGSPACE_DIR/$TEMP_DIR/$MINER_FILE -C $WORKINGSPACE_DIR"
     echo "Miner file extracted!"
@@ -264,8 +296,8 @@ preload=1
 
 # Index all transactions, prune mode don&t support txindex
 txindex=1
-reindex=1
-reindex-chainstate=1
+# Do not add reindex=1 or reindex-chainstate=1 here: the node would rebuild its
+# index on every start. Use -reindex once on the command line when needed.
 
 #Other Sys, ws add
 maxmempool=6000
@@ -332,7 +364,7 @@ server=1
 
 # Bind to given address to listen for JSON-RPC connections. Use [host]:port notation for IPv6.
 # This option can be specified multiple times (default: bind to all interfaces)
-rpcbind=0.0.0.0
+rpcbind=127.0.0.1
 
 # If no rpcpassword is set, rpc cookie auth is sought. The default \`-rpccookiefile\` name
 # is .cookie and found in the \`-datadir\` being used for bitcoind. This option is typically used
@@ -356,7 +388,7 @@ rpcpassword=$RPC_PASSWORD
 # because the rpcpassword is transmitted over the network unencrypted.
 
 # server=1 is read by mvcd to determine if RPC should be enabled 
-rpcallowip=0.0.0.0/0
+rpcallowip=127.0.0.1
 
 # Listen for RPC connections on this TCP port:
 rpcport=9882
